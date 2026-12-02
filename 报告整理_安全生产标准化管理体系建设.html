@@ -63,6 +63,7 @@
   .ustat{font-size:13px;font-weight:600}
   .ustat.ok{color:#2f9e6b}
   .ustat.no{color:var(--red)}
+  .ustat.run{color:var(--blue)}
 
   .ta{width:100%;min-height:120px;border:1px solid #e6e9f0;border-radius:8px;padding:10px;font-size:13.5px;outline:none;resize:vertical;font-family:inherit;box-sizing:border-box;color:var(--val);line-height:1.7}
   .aibtn{margin-top:10px;width:100%;height:38px;border:none;border-radius:8px;background:#7c3aed;color:#fff;font-size:13px;font-weight:600;cursor:pointer}
@@ -83,6 +84,24 @@
   .wordfile .wname{font-size:13px;color:#2b3242;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .wordfile .wtype{font-size:11.5px;color:#9aa3b2;margin-top:3px}
   .wordfile .wdel{width:20px;height:20px;border-radius:50%;background:#c8cedb;color:#fff;font-size:13px;text-align:center;line-height:19px;cursor:pointer;flex:none}
+
+  /* 大模型生成：异步任务 + 进度轮询 */
+  .badge.running{background:#eaf1ff;color:#2b5ce6}
+  .aitask{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 11px;background:var(--bg)}
+  .aitask .wordfile{margin-top:0;background:#e9f6ef}
+  .aitask .wicon{background:#2f9e6b}
+  .aitask .wname{color:#2f9e6b;font-weight:600}
+  .aitask .wtype{color:#2f9e6b}
+  .aitask-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--text)}
+  .aitask-spin{width:14px;height:14px;border:2px solid #eaf1ff;border-top-color:#7c3aed;border-radius:50%;animation:aitaskSpin .8s linear infinite;flex:none}
+  @keyframes aitaskSpin{to{transform:rotate(360deg)}}
+  .aitask-row b{font-weight:600}
+  .aitask-step{flex:1;color:var(--sub)}
+  .aitask-pct{font-weight:600;color:var(--blue)}
+  .aitask-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}
+  .aitask-bar i{display:block;height:100%;border-radius:3px;background:var(--blue);transition:width .4s}
+  .aitask-tip{margin-top:8px;font-size:11px;color:var(--sub);line-height:1.6}
+  .aibtn:disabled{background:#7c3aed;color:#fff;opacity:.55}
 
   .rstat{margin-top:10px;font-size:12.5px;color:var(--sub);display:flex;align-items:center;gap:6px}
   .rstat b{color:#2f9e6b;font-weight:600}
@@ -251,6 +270,84 @@ function loadState(){
 function saveState(s){ try{ localStorage.setItem(stateKey(), JSON.stringify(s)); }catch(e){} }
 let STATE = loadState();
 
+/* ===== 大模型生成 Word：异步任务 + 进度轮询（原型模拟） ===== */
+const AI_TASK_KEY='ai_word_tasks_v1';
+const AI_TASK_OWNER='std:';
+const AI_TASK_NOTICE_KEY='ai_word_notices_v1';
+const AI_TASK_DURATION=12000;
+const AI_TASK_STEPS=[[20,'任务已提交，正在进入队列…'],[50,'正在提取核心工作内容…'],[75,'正在整理报告结构…'],[90,'正在生成 Word 文件…'],[101,'正在校验文档格式…']];
+let aiWordTimer=null;
+function loadAiTasks(){try{const s=localStorage.getItem(AI_TASK_KEY);const a=s?JSON.parse(s):{};return (a&&typeof a==='object'&&!Array.isArray(a))?a:{};}catch(e){return {};}}
+function saveAiTasks(t){try{localStorage.setItem(AI_TASK_KEY,JSON.stringify(t||{}));}catch(e){}}
+function aiStdScope(key){return 'std:'+orderNo+':'+key;}
+function getAiTask(scope){const t=loadAiTasks()[scope];return (t&&t.status==='running')?t:null;}
+function aiTaskStep(p){for(const [limit,text] of AI_TASK_STEPS){if(p<limit)return text;}return '生成完成';}
+function aiTaskPanelHTML(scope,fileName){
+  const t=getAiTask(scope); if(!t)return '';
+  const p=t.progress||0;
+  return `<div class="aitask" data-ai-task="${esc(scope)}">
+    <div class="wordfile"><div class="wicon">W</div><div class="wmeta"><div class="wname">${esc(fileName||t.label||'报告.docx')}</div><div class="wtype">大模型生成中 · 后台任务</div></div></div>
+    <div class="aitask-row"><span class="aitask-spin"></span><b>正在处理</b><span class="aitask-step" data-ai-step>${esc(aiTaskStep(p))}</span><span class="aitask-pct" data-ai-pct>${p}%</span></div>
+    <div class="aitask-bar"><i data-ai-bar style="width:${p}%"></i></div>
+    <div class="aitask-tip">任务已转到后台运行，您可以离开此页面，完成后将在通知中心提醒您。</div>
+  </div>`;
+}
+function startAiWordTask(scope,meta){
+  const tasks=loadAiTasks();
+  if(tasks[scope]&&tasks[scope].status==='running'){toast('该文档正在生成中，请稍候');return false;}
+  tasks[scope]=Object.assign({scope,startedAt:Date.now(),progress:0,status:'running'},meta);
+  saveAiTasks(tasks); ensureAiTaskPolling(); return true;
+}
+function updateAiTaskPanels(){
+  document.querySelectorAll('[data-ai-task]').forEach(el=>{
+    const t=getAiTask(el.dataset.aiTask);
+    if(!t){const box=el.closest('.aitask');if(box)box.remove();return;}
+    const p=t.progress||0;
+    const step=el.querySelector('[data-ai-step]'),pct=el.querySelector('[data-ai-pct]'),bar=el.querySelector('[data-ai-bar]');
+    if(step)step.textContent=aiTaskStep(p);
+    if(pct)pct.textContent=p+'%';
+    if(bar)bar.style.width=p+'%';
+  });
+}
+function pollAiTasks(){
+  const tasks=loadAiTasks();let changed=false;const done=[];
+  Object.keys(tasks).filter(scope=>scope.startsWith(AI_TASK_OWNER)).forEach(scope=>{
+    const t=tasks[scope];if(!t||t.status!=='running')return;
+    const p=Math.min(100,Math.max(0,Math.floor((Date.now()-(t.startedAt||Date.now()))/AI_TASK_DURATION*100)));
+    if(p!==t.progress){t.progress=p;changed=true;}
+    if(p>=100){t.status='done';done.push(t);changed=true;}
+  });
+  if(changed)saveAiTasks(tasks);
+  updateAiTaskPanels();
+  if(done.length){
+    const latest=loadAiTasks();
+    done.forEach(t=>{delete latest[t.scope];});
+    saveAiTasks(latest);
+    done.forEach(finishAiWordTask);
+  }
+  if(Object.keys(loadAiTasks()).some(scope=>scope.startsWith(AI_TASK_OWNER)))ensureAiTaskPolling();
+  else if(aiWordTimer){clearInterval(aiWordTimer);aiWordTimer=null;}
+}
+function ensureAiTaskPolling(){if(!aiWordTimer)aiWordTimer=setInterval(pollAiTasks,800);}
+function pushAiWordNotice(label){
+  try{
+    const arr=JSON.parse(localStorage.getItem(AI_TASK_NOTICE_KEY)||'[]');
+    arr.unshift({title:'Word 文件生成完成',text:label+' 已生成，可返回报告整理页查看',time:new Date().toLocaleString('zh-CN',{hour12:false})});
+    localStorage.setItem(AI_TASK_NOTICE_KEY,JSON.stringify(arr.slice(0,20)));
+  }catch(e){}
+}
+function finishAiWordTask(t){
+  try{
+    if(t.kind==='std'){
+      const payload=t.payload||{};
+      STATE[t.key]={type:'ai',text:payload.text||'',file:payload.file||(t.key+'_报告.docx')};
+      saveState(STATE); render();
+    }
+    pushAiWordNotice(t.label);
+    toast(t.label+'：Word 文件已生成完成，可在通知中心查看提醒');
+  }catch(e){toast(t.label+'：生成完成，但写入失败');}
+}
+
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 /* ===== 渲染 ===== */
@@ -270,6 +367,8 @@ function infoCard(){
 
 function statusLine(key){
   const st = STATE[key];
+  const task = getAiTask(aiStdScope(key));
+  if(task) return `<div class="rstat">当前状态：<span class="ustat run">正在处理（后台任务 · ${task.progress||0}%）</span></div>`;
   if(!st || !st.type) return `<div class="rstat">当前状态：<span class="ustat no">未上传</span></div>`;
   if(st.type === 'pdf') return `<div class="rstat">已上传 PDF：<b>${esc(st.file || '')}</b></div>`;
   if(st.type === 'ai')  return `<div class="rstat">大模型生成 Word 文件：<b>${esc(st.file || '报告.docx')}</b></div>`;
@@ -297,17 +396,19 @@ function blockHTML(key){
   }
   if(key==='selfassess'){
     const st = STATE[key]||{};
+    const task = getAiTask(aiStdScope(key));
     const fname = (st.type==='doc'||st.type==='pdf') ? (st.file||'') : '';
     const gen = st.type==='ai';
     return `<div class="card">
-      <div class="flbl">${b.req?'<span class="req">*</span>':''}${b.sec}<span class="note">Word 上传 / 大模型生成 Word</span></div>
+      <div class="flbl">${b.req?'<span class="req">*</span>':''}${b.sec}${task?'<span class="badge running">生成中</span>':''}<span class="note">Word 上传 / 大模型生成 Word</span></div>
       <div class="upload">
         <button class="up-btn" type="button" onclick="document.getElementById('file_${key}').click()">${upIconSVG} Word 上传</button>
         <span class="fname" id="name_${key}">${fname?esc(fname):'未选择文件'}</span>
       </div>
       <input type="file" id="file_${key}" accept="${b.accept}" hidden onchange="onUpload('${key}',this)">
       ${gen?`<div class="wordfile"><div class="wicon">W</div><div class="wmeta"><div class="wname">${esc(st.file||'报告.docx')}</div><div class="wtype">Word 文档 · 大模型生成</div></div><span class="wdel" title="删除" onclick="delAIGen('${key}')">×</span></div>`:''}
-      <button class="aibtn" onclick="aiGen('${key}')">✦ ${gen?'重新生成 Word 文件':'大模型生成 Word 文件'}</button>
+      <button class="aibtn" ${task?'disabled':''} onclick="aiGen('${key}')">✦ ${task?'生成中…':(gen?'重新生成 Word 文件':'大模型生成 Word 文件')}</button>
+      ${task?aiTaskPanelHTML(aiStdScope(key),(st&&st.file)||(b.sec+'_报告.docx')):''}
       ${statusLine(key)}
     </div>`;
   }
@@ -321,6 +422,7 @@ function blockHTML(key){
   let uploadHTML;
   if(hasAI){
     const fname = (STATE[key] && (STATE[key].type==='pdf'||STATE[key].type==='doc') && STATE[key].file) ? STATE[key].file : '';
+    const task = getAiTask(aiStdScope(key));
     uploadHTML = `
       <div class="pane ${mode==='pdf'?'show':''}" data-pane="${key}_pdf">
         <div class="upload">
@@ -331,9 +433,10 @@ function blockHTML(key){
       </div>
       <div class="pane ${mode==='ai'?'show':''}" data-pane="${key}_ai">
         <textarea class="ta" id="ta_${key}" placeholder="点击「大模型生成」根据前项内容生成，可人工编辑后保存">${esc((STATE[key]&&STATE[key].text)||'')}</textarea>
-        <button class="aibtn" onclick="aiGen('${key}')">✦ 大模型生成（C5）</button>
+        <button class="aibtn" ${task?'disabled':''} onclick="aiGen('${key}')">✦ ${task?'生成中…':'大模型生成（C5）'}</button>
         <button class="smbtn" onclick="saveText('${key}')">保存编辑结果</button>
-      </div>`;
+      </div>
+      ${task?aiTaskPanelHTML(aiStdScope(key),(STATE[key]&&STATE[key].file)||(b.sec+'_报告.docx')):''}`;
   } else if(b.multi){
     const list = (STATE[key] && STATE[key].files) ? STATE[key].files : [];
     const items = list.map((f,i)=>`<div class="docitem"><span class="docname">${esc(f)}</span><span class="docx" onclick="delAttach('${key}',${i})">×</span></div>`).join('');
@@ -586,10 +689,10 @@ function aiGen(key){
 4. 定期开展自评与绩效评定，推动安全生产标准化持续达标。
 六、评审结论
 企业安全生产标准化管理体系基本建立并有效运行，建议在制度落地与现场执行方面持续改进，形成闭环管理。`;
-  STATE[key] = {type:'ai', text, file:(key+'_报告.docx')};
-  saveState(STATE);
-  render();
-  toast('大模型已生成 Word 文件');
+  const fileName = key+'_报告.docx';
+  if(startAiWordTask(aiStdScope(key),{kind:'std',key,label:'自评报告及改进建议 Word 文件',payload:{text,file:fileName}})){
+    render(); toast('已提交大模型生成任务，可在后台继续运行');
+  }
 }
 
 function delAIGen(key){
@@ -664,6 +767,7 @@ function submitReport(){
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1700);}
 
 render();
+pollAiTasks();
 </script>
 </body>
 </html>

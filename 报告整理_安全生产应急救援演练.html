@@ -102,6 +102,23 @@
   .wordfile .wname{font-size:13px;color:#2b3242;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .wordfile .wtype{font-size:11.5px;color:#9aa3b2;margin-top:3px}
   .wordfile .wdel{width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font-size:14px;text-align:center;line-height:19px;flex:none}
+  /* 大模型生成：异步任务 + 进度轮询 */
+  .badge.running{background:#eaf1ff;color:#2b5ce6}
+  .aitask{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 11px;background:var(--bg)}
+  .aitask .wordfile{margin-top:0;background:#e9f6ef;cursor:default}
+  .aitask .wicon{background:#2f9e6b}
+  .aitask .wname{color:#2f9e6b;font-weight:600}
+  .aitask .wtype{color:#2f9e6b}
+  .aitask-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--text)}
+  .aitask-spin{width:14px;height:14px;border:2px solid #eaf1ff;border-top-color:#7c3aed;border-radius:50%;animation:aitaskSpin .8s linear infinite;flex:none}
+  @keyframes aitaskSpin{to{transform:rotate(360deg)}}
+  .aitask-row b{font-weight:600}
+  .aitask-step{flex:1;color:var(--sub)}
+  .aitask-pct{font-weight:600;color:var(--blue)}
+  .aitask-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}
+  .aitask-bar i{display:block;height:100%;border-radius:3px;background:var(--blue);transition:width .4s}
+  .aitask-tip{margin-top:8px;font-size:11px;color:var(--sub);line-height:1.6}
+  .act.gen:disabled{background:#7c3aed;border-color:#7c3aed;color:#fff;opacity:.55}
   /* Word 预览 / 编辑弹层 */
   .wmask{position:absolute;inset:0;background:rgba(16,22,38,.55);z-index:75;display:none;align-items:center;justify-content:center;padding:20px}
   .wmask.show{display:flex}
@@ -301,6 +318,87 @@ let wordState = loadWordState();
 function loadWordState(){ try{ return JSON.parse(localStorage.getItem(WORD_KEY) || '{}'); }catch(e){ return {}; } }
 function saveWordState(){ try{ localStorage.setItem(WORD_KEY, JSON.stringify(wordState)); }catch(e){} }
 
+/* ===== 大模型生成 Word：异步任务 + 进度轮询（原型模拟） ===== */
+const AI_TASK_KEY='ai_word_tasks_v1';
+const AI_TASK_OWNER='drill:';
+const AI_TASK_NOTICE_KEY='ai_word_notices_v1';
+const AI_TASK_DURATION=12000;
+const AI_TASK_STEPS=[[20,'任务已提交，正在进入队列…'],[50,'正在提取核心工作内容…'],[75,'正在整理报告结构…'],[90,'正在生成 Word 文件…'],[101,'正在校验文档格式…']];
+let aiWordTimer=null;
+function loadAiTasks(){try{const s=localStorage.getItem(AI_TASK_KEY);const a=s?JSON.parse(s):{};return (a&&typeof a==='object'&&!Array.isArray(a))?a:{};}catch(e){return {};}}
+function saveAiTasks(t){try{localStorage.setItem(AI_TASK_KEY,JSON.stringify(t||{}));}catch(e){}}
+function aiDrillScope(){return 'drill:'+drillNo+':演练方案';}
+function getAiTask(scope){const t=loadAiTasks()[scope];return (t&&t.status==='running')?t:null;}
+function aiTaskStep(p){for(const [limit,text] of AI_TASK_STEPS){if(p<limit)return text;}return '生成完成';}
+function aiTaskPanelHTML(scope,fileName){
+  const t=getAiTask(scope); if(!t)return '';
+  const p=t.progress||0;
+  return `<div class="aitask" data-ai-task="${esc(scope)}">
+    <div class="wordfile"><div class="wicon">W</div><div class="wmeta"><div class="wname">${esc(fileName||t.label||'报告.docx')}</div><div class="wtype">大模型生成中 · 后台任务</div></div></div>
+    <div class="aitask-row"><span class="aitask-spin"></span><b>正在处理</b><span class="aitask-step" data-ai-step>${esc(aiTaskStep(p))}</span><span class="aitask-pct" data-ai-pct>${p}%</span></div>
+    <div class="aitask-bar"><i data-ai-bar style="width:${p}%"></i></div>
+    <div class="aitask-tip">任务已转到后台运行，您可以离开此页面，完成后将在通知中心提醒您。</div>
+  </div>`;
+}
+function startAiWordTask(scope,meta){
+  const tasks=loadAiTasks();
+  if(tasks[scope]&&tasks[scope].status==='running'){toast('该文档正在生成中，请稍候');return false;}
+  tasks[scope]=Object.assign({scope,startedAt:Date.now(),progress:0,status:'running'},meta);
+  saveAiTasks(tasks); ensureAiTaskPolling(); return true;
+}
+function updateAiTaskPanels(){
+  document.querySelectorAll('[data-ai-task]').forEach(el=>{
+    const t=getAiTask(el.dataset.aiTask);
+    if(!t){const box=el.closest('.aitask');if(box)box.remove();return;}
+    const p=t.progress||0;
+    const step=el.querySelector('[data-ai-step]'),pct=el.querySelector('[data-ai-pct]'),bar=el.querySelector('[data-ai-bar]');
+    if(step)step.textContent=aiTaskStep(p);
+    if(pct)pct.textContent=p+'%';
+    if(bar)bar.style.width=p+'%';
+  });
+}
+function pollAiTasks(){
+  const tasks=loadAiTasks();let changed=false;const done=[];
+  Object.keys(tasks).filter(scope=>scope.startsWith(AI_TASK_OWNER)).forEach(scope=>{
+    const t=tasks[scope];if(!t||t.status!=='running')return;
+    const p=Math.min(100,Math.max(0,Math.floor((Date.now()-(t.startedAt||Date.now()))/AI_TASK_DURATION*100)));
+    if(p!==t.progress){t.progress=p;changed=true;}
+    if(p>=100){t.status='done';done.push(t);changed=true;}
+  });
+  if(changed)saveAiTasks(tasks);
+  updateAiTaskPanels();
+  if(done.length){
+    const latest=loadAiTasks();
+    done.forEach(t=>{delete latest[t.scope];});
+    saveAiTasks(latest);
+    done.forEach(finishAiWordTask);
+  }
+  if(Object.keys(loadAiTasks()).some(scope=>scope.startsWith(AI_TASK_OWNER)))ensureAiTaskPolling();
+  else if(aiWordTimer){clearInterval(aiWordTimer);aiWordTimer=null;}
+}
+function ensureAiTaskPolling(){if(!aiWordTimer)aiWordTimer=setInterval(pollAiTasks,800);}
+function pushAiWordNotice(label){
+  try{
+    const arr=JSON.parse(localStorage.getItem(AI_TASK_NOTICE_KEY)||'[]');
+    arr.unshift({title:'Word 文件生成完成',text:label+' 已生成，可返回报告整理页查看',time:new Date().toLocaleString('zh-CN',{hour12:false})});
+    localStorage.setItem(AI_TASK_NOTICE_KEY,JSON.stringify(arr.slice(0,20)));
+  }catch(e){}
+}
+function finishAiWordTask(t){
+  try{
+    if(t.kind==='drill'){
+      const prev=wordState['演练方案']||{};
+      const text=(t.payload&&t.payload.text)||'';
+      wordState['演练方案']={mode:'word',from:'ai',name:prev.from==='ai'&&prev.name?prev.name:'演练方案_报告.docx',text};
+      saveWordState();
+      window._drillWord=new Blob([text],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+      refreshWordField();
+    }
+    pushAiWordNotice(t.label);
+    toast(t.label+'：Word 文件已生成完成，可在通知中心查看提醒');
+  }catch(e){toast(t.label+'：生成完成，但写入失败');}
+}
+
 /* 当期技术服务人员：优先取 URL ?staff=，其次按工单号映射演示工单，回退默认 */
 const TECH_STAFF = {'YF20260014':'赵强'};
 function getTechStaff(){
@@ -390,7 +488,8 @@ function fieldHTML(f){
 }
 function wordFieldHTML(f){
   const st = wordState['演练方案'];
-  const badge = st ? `<span class="badge done">${st.from==='ai'?'已生成':'已上传'}</span>` : `<span class="badge">未上传</span>`;
+  const task = getAiTask(aiDrillScope());
+  const badge = task ? `<span class="badge running">生成中</span>` : (st ? `<span class="badge done">${st.from==='ai'?'已生成':'已上传'}</span>` : `<span class="badge">未上传</span>`);
   const fname = st ? esc(st.name||'') : '未选择文件';
   const from = st && st.from==='ai' ? '大模型生成 Word 文件' : '已上传 Word 文件';
   const fileCard = st ? `<div class="wordfile" onclick="previewWordFile()"><div class="wicon">W</div><div class="wmeta"><div class="wname">${fname}</div><div class="wtype">${from}</div></div><span class="wdel" title="删除" onclick="event.stopPropagation();delWordFile()">×</span></div>` : '';
@@ -401,9 +500,10 @@ function wordFieldHTML(f){
     <div class="upload" style="display:none"><span class="fname">${fname}</span></div>
     <div class="doc-actions">
       <button class="act" type="button" onclick="uploadWord()">${st?'替换':''}Word 上传</button>
-      <button class="act gen" type="button" onclick="genWord(this)"><svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M8 0.6l1.75 4.65L14.4 7l-4.65 1.75L8 13.4l-1.75-4.65L1.6 7l4.65-1.75z"/></svg>大模型生成</button>
+      <button class="act gen" type="button" ${task?'disabled':''} onclick="genWord(this)"><svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M8 0.6l1.75 4.65L14.4 7l-4.65 1.75L8 13.4l-1.75-4.65L1.6 7l4.65-1.75z"/></svg>${task?'生成中…':'大模型生成'}</button>
     </div>
     ${fileCard}
+    ${task?aiTaskPanelHTML(aiDrillScope(),(st&&st.name)||'演练方案_报告.docx'):''}
   </div>`;
 }
 
@@ -552,7 +652,7 @@ function getFieldVal(name){
   return v;
 }
 
-/* 演练方案：大模型根据前项内容生成 Word 文档（登记为附件） */
+/* 演练方案：大模型根据前项内容生成 Word 文档（异步任务 + 进度轮询） */
 function genWord(btn){
   const g = n => getFieldVal(n);
   const rows = [
@@ -563,12 +663,9 @@ function genWord(btn){
     ['演练场景', g('演练场景')], ['演练物资', g('演练物资')]
   ];
   const text = '演练方案\n' + rows.map(([k,v])=>`${k}：${v}`).join('\n');
-  const blob = new Blob([text], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
-  const prev = wordState['演练方案'] || {};
-  wordState['演练方案'] = {mode:'word', from:'ai', name:prev.from==='ai'&&prev.name?prev.name:'演练方案_报告.docx', text};
-  saveWordState(); refreshWordField();
-  window._drillWord = blob;
-  toast('大模型已生成 Word 文件，可预览 / 编辑 / 删除');
+  if(startAiWordTask(aiDrillScope(),{kind:'drill',label:'演练方案 Word 文件',payload:{text}})){
+    refreshWordField(); toast('已提交大模型生成任务，可在后台继续运行');
+  }
 }
 
 /* 演练总结：大模型根据评估字段生成（500字） */
@@ -726,6 +823,7 @@ function autofillTech(){
 
 render();
 autofillTech();
+pollAiTasks();
 </script>
 </body>
 </html>

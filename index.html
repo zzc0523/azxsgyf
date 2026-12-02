@@ -165,7 +165,14 @@ wrap.innerHTML=GROUPS.map(g=>`<div class="group${g.name==='小程序端'?' xcx':
 
 /* ===== 版本说明（可编辑，后续修改按日期追加） ===== */
 const VER_KEY='index_ver_notes';
-const VER_TODAY=`【2026-11-24 原型优化】
+const VER_TODAY=`【2026-12-02 原型优化】
+报告整理（PC端 技术人员端 / 服务机构端；小程序端 安全生产应急预案编制 / 应急救援演练 / 标准化管理体系建设）：
+1、大模型生成 Word 文件改为异步任务：点击后提交后台任务，按钮进入「生成中」禁用态，卡片展示文件名、处理步骤、进度百分比与进度条
+2、任务状态写入本地存储并每 800ms 轮询进度；可离开当前页面，返回后按实际经过时间继续展示，完成后自动写入 Word 文件卡片
+3、任务完成后在通知中心记录提醒；生成期间状态显示「正在处理（后台任务）」，完成前不可重复提交
+4、补充修复：PC 两端「安全生产标准化管理体系建设 - 自评报告及改进建议」同步纳入异步任务，生成中展示进度卡片
+
+【2026-11-24 原型优化】
 报告整理 - 安全生产应急预案编制（小程序端 / PC端 技术人员端、服务机构端）：
 1、生产安全事故风险评估报告、应急资源调查报告：Word 上传 或 大模型生成 Word 文件；大模型生成结果以 Word 文件卡片展示，支持预览 / 编辑 / 删除
 2、报告生成时同步生成对应的风险分析 / 应急资源差距分析；两个分析字段初始为空，支持手动填写并自动保存
@@ -285,7 +292,7 @@ const VER_DEFAULT = VER_TODAY + `
 function verStored(){ try{ return localStorage.getItem(VER_KEY); }catch(e){ return null; } }
 function verWithToday(raw){
   const s = raw || VER_DEFAULT;
-  if(s.indexOf('【2026-11-24 原型优化】')>=0) return s;
+  if(s.indexOf('【2026-12-02 原型优化】')>=0) return s;
   return VER_TODAY + '\n\n' + s;
 }
 function renderVer(){ const el=document.getElementById('verBody'); if(el) el.textContent = verWithToday(verStored()); }
