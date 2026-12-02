@@ -23,6 +23,38 @@
   .alloc-item .meta{font-size:13px;color:#5a6472;margin-top:8px;line-height:1.7}
   .alloc-item .meta b{color:#1f2733;font-weight:600}
   .alloc-empty{color:#9aa3b2;font-size:13px;text-align:center;padding:34px 0}
+  /* 演练方案 Word 异步生成进度 */
+  .aitask{margin-top:10px;border:1px solid #e8ecf4;border-radius:8px;padding:10px 12px;background:#f7f9fd}
+  .aitask .wordfile{display:flex;align-items:center;gap:10px;background:#e9f6ef;border-radius:8px;padding:10px 11px;cursor:default}
+  .aitask .wicon{width:30px;height:30px;border-radius:6px;background:#2f9e6b;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .aitask .wmeta{flex:1;min-width:0}
+  .aitask .wname{font-size:13px;color:#2f9e6b;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .aitask .wtype{font-size:11.5px;color:#2f9e6b;margin-top:3px}
+  .aitask-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#1f2329}
+  .aitask-spin{width:14px;height:14px;border:2px solid #eaf1ff;border-top-color:#7c3aed;border-radius:50%;animation:drillSpin .8s linear infinite;flex:none}
+  @keyframes drillSpin{to{transform:rotate(360deg)}}
+  .aitask-row b{font-weight:600}
+  .aitask-step{flex:1;color:#8a93a5}
+  .aitask-pct{font-weight:700;color:#2b5ce6}
+  .aitask-bar{height:6px;border-radius:3px;background:#e6ebf5;overflow:hidden;margin-top:8px}
+  .aitask-bar i{display:block;height:100%;border-radius:3px;background:#2b5ce6;transition:width .4s}
+  .aitask-tip{margin-top:8px;font-size:11px;color:#8a93a5;line-height:1.6}
+  .wordfile{display:flex;align-items:center;gap:10px;background:#f4f6fb;border-radius:8px;padding:10px 11px;margin-top:10px;cursor:pointer}
+  .wordfile .wicon{width:30px;height:30px;border-radius:6px;background:#2b5ce6;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .wordfile .wmeta{flex:1;min-width:0}
+  .wordfile .wname{font-size:13px;color:#2b3242;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wordfile .wtype{font-size:11.5px;color:#9aa3b2;margin-top:3px}
+  .btn.ai:disabled{opacity:.6;cursor:not-allowed}
+  /* 演练方案生成中关闭确认 */
+  .taskleave{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:20px;isolation:isolate}
+  .taskleave.show{display:flex}
+  .taskleave .mask{position:absolute;inset:0;z-index:0;display:block;background:rgba(16,22,38,.55)}
+  .taskleave .dialog{position:relative;z-index:1;width:360px;max-width:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(20,30,60,.28)}
+  .taskleave .dlg-head{padding:14px 18px;background:linear-gradient(180deg,#3f6ef2 0%,#5b86f5 100%);color:#fff;font-size:15px;font-weight:700}
+  .taskleave .dlg-body{padding:20px 18px;font-size:13.5px;color:#3a4354;line-height:1.7}
+  .taskleave .dlg-foot{display:flex;gap:10px;justify-content:flex-end;padding:0 18px 18px}
+  .taskleave .dlg-btn{height:38px;padding:0 18px;border:1px solid #dfe4ed;border-radius:6px;background:#fff;color:#5d6879;font-size:13px;cursor:pointer;font-family:inherit}
+  .taskleave .dlg-btn.primary{background:#2b5ce6;border-color:#2b5ce6;color:#fff}
 </style>
 </head>
 <body>
@@ -190,12 +222,26 @@
             <button class="btn ai" type="button" onclick="genWord()"><svg viewBox="0 0 24 24"><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6L12 0z"/></svg>大模型生成 Word 文档</button>
           </div>
           <div class="hint">支持 PDF 直接上传；或根据上方内容由大模型生成 Word 文档，人工编辑后通过上方上传。</div>
+          <div id="drillWordBox"></div>
         </div>
       </form>
     </div>
     <div class="mfoot">
       <button class="btn" onclick="closeDrill()">取消</button>
       <button class="btn primary" onclick="saveDrill()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 演练方案生成中关闭确认 -->
+<div class="taskleave" id="drillLeaveModal">
+  <div class="mask" onclick="cancelDrillLeave()"></div>
+  <div class="dialog">
+    <div class="dlg-head">离开确认</div>
+    <div class="dlg-body">演练方案正在生成中，是否确认离开</div>
+    <div class="dlg-foot">
+      <button class="dlg-btn" type="button" onclick="cancelDrillLeave()">取消</button>
+      <button class="dlg-btn primary" type="button" onclick="confirmDrillLeave()">确认离开</button>
     </div>
   </div>
 </div>
@@ -426,18 +472,43 @@ function confirmAlloc(){
   closeAlloc();
 }
 
-/* ===== 演练准备弹窗 ===== */
-function openDrill(id){
-  document.getElementById('drillForm').reset();
-  document.getElementById('dorgsOther').style.display = 'none';
-  const r = ALL.find(x => x.id === id);
-  document.getElementById('dexpert').value = (r && r.tech && r.tech !== '-') ? r.tech : '';
-  document.getElementById('drillId').textContent = id ? '· ' + id : '';
-  document.getElementById('dmask').classList.add('show');
-}
-function closeDrill(){ document.getElementById('dmask').classList.remove('show'); }
+/* ===== 演练准备弹窗 / 演练方案 Word 异步生成 ===== */
+const DRILL_WORD_TASK_KEY = 'svc_mgr_drill_word_tasks_v1';
+const DRILL_WORD_DURATION = 12000;
+const DRILL_WORD_STEPS = [[25,'任务已提交，正在进入队列…'],[60,'正在提取演练信息…'],[90,'正在生成 Word 文件…'],[101,'正在校验文档格式…']];
+const DRILL_GEN_SVG = '<svg viewBox="0 0 24 24"><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6L12 0z"/></svg>';
+let currentDrillId = '', drillWordTimer = null;
 
-function genWord(){
+function loadDrillWordTasks(){ try{ const s=localStorage.getItem(DRILL_WORD_TASK_KEY); const a=s?JSON.parse(s):{}; return (a&&typeof a==='object'&&!Array.isArray(a))?a:{}; }catch(e){ return {}; } }
+function saveDrillWordTasks(t){ try{ localStorage.setItem(DRILL_WORD_TASK_KEY, JSON.stringify(t||{})); }catch(e){} }
+function drillWordScope(id){ return 'svc_mgr_drill:' + (id || currentDrillId || 'default'); }
+function getDrillWordTask(){ return loadDrillWordTasks()[drillWordScope()] || null; }
+function getRunningDrillWordTask(){ const tasks=loadDrillWordTasks(); const k=Object.keys(tasks).find(k=>tasks[k]&&tasks[k].status==='running'); return k?tasks[k]:null; }
+function isDrillWordRunning(){ return !!getRunningDrillWordTask(); }
+function drillWordProgress(t){ return Math.min(100, Math.max(0, Math.floor((Date.now() - (t.startedAt || Date.now())) / DRILL_WORD_DURATION * 100))); }
+function drillWordStep(p){ for(const [limit,text] of DRILL_WORD_STEPS){ if(p<limit)return text; } return '生成完成'; }
+function drillWordFileName(){ return ((document.getElementById('dname').value || '').trim() || '演练方案') + '.doc'; }
+function setDrillGenButton(on){
+  const btn = document.querySelector('#dmask .btn.ai'); if(!btn)return;
+  btn.disabled = on; btn.innerHTML = DRILL_GEN_SVG + (on ? '生成中…' : '大模型生成 Word 文档');
+}
+function renderDrillWordTask(t){
+  const box = document.getElementById('drillWordBox'); if(!box)return;
+  if(!t || (t.status!=='running' && t.status!=='done')){ box.innerHTML=''; setDrillGenButton(false); return; }
+  if(t.status==='running'){
+    const p = t.progress == null ? drillWordProgress(t) : t.progress;
+    box.innerHTML = '<div class="aitask" data-drill-scope="' + esc(t.scope||'') + '">'
+      + '<div class="wordfile"><div class="wicon">W</div><div class="wmeta"><div class="wname">' + esc(t.fileName||'演练方案.doc') + '</div><div class="wtype">大模型生成中 · 后台任务</div></div></div>'
+      + '<div class="aitask-row"><span class="aitask-spin"></span><b>正在处理</b><span class="aitask-step">' + drillWordStep(p) + '</span><span class="aitask-pct">' + p + '%</span></div>'
+      + '<div class="aitask-bar"><i style="width:' + p + '%"></i></div>'
+      + '<div class="aitask-tip">任务已转到后台运行，关闭弹窗前将提示确认。</div></div>';
+    setDrillGenButton(true);
+  } else {
+    box.innerHTML = '<div class="wordfile" onclick="downloadCurrentDrillWord()"><div class="wicon">W</div><div class="wmeta"><div class="wname">' + esc(t.fileName||'演练方案.doc') + '</div><div class="wtype">已生成 Word 文档 · 点击重新下载</div></div></div>';
+    setDrillGenButton(false);
+  }
+}
+function buildDrillWordHTML(){
   const g = id => (document.getElementById(id).value || '').trim();
   const getChk = wrap => [...document.querySelectorAll('#' + wrap + ' input:checked')].map(x => x.value);
   const orgs = getChk('dorgs').filter(v => v !== '其他');
@@ -459,17 +530,68 @@ function genWord(){
   ];
   let html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>';
   html += '<h1 style="text-align:center">应急演练方案</h1><table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:14px">';
-  data.forEach(([k, v]) => { html += `<tr><td style="width:120px;background:#f2f4f8;font-weight:bold">${k}</td><td>${(v || '').replace(/\n/g, '<br>')}</td></tr>`; });
+  data.forEach(([k, v]) => { html += '<tr><td style="width:120px;background:#f2f4f8;font-weight:bold">' + esc(k) + '</td><td>' + esc(v).replace(/\n/g, '<br>') + '</td></tr>'; });
   html += '</table></body></html>';
-  const blob = new Blob(['﻿' + html], { type: 'application/msword' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = (g('dname') || '演练方案') + '.doc';
-  a.click();
-  URL.revokeObjectURL(a.href);
+  return html;
+}
+function downloadDrillWord(t){
+  const html = (t && t.html) || buildDrillWordHTML();
+  const url = URL.createObjectURL(new Blob(['\ufeff' + html], { type:'application/msword' }));
+  const a = document.createElement('a'); a.href = url; a.download = (t && t.fileName) || drillWordFileName();
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 0);
+}
+function downloadCurrentDrillWord(){ const t=getDrillWordTask(); if(t && t.status==='done') downloadDrillWord(t); }
+function finishDrillWordTask(t){
+  closeDrillLeaveModal(); downloadDrillWord(t);
   toast('已生成 Word 文档，请编辑后通过上方上传');
 }
+function pollDrillWordTasks(){
+  const tasks = loadDrillWordTasks(); let changed = false; const done = [];
+  Object.keys(tasks).forEach(scope=>{
+    const t=tasks[scope]; if(!t || t.status!=='running')return;
+    const p=drillWordProgress(t);
+    if(p!==t.progress){ t.progress=p; changed=true; }
+    if(p>=100){ t.status='done'; t.progress=100; t.completedAt=Date.now(); t.notified=true; changed=true; done.push(t); }
+  });
+  if(changed) saveDrillWordTasks(tasks);
+  const current=tasks[drillWordScope()]; if(current) renderDrillWordTask(current);
+  done.forEach(finishDrillWordTask);
+  if(!getRunningDrillWordTask()) stopDrillWordPolling();
+}
+function ensureDrillWordPolling(){ if(!drillWordTimer && isDrillWordRunning()) drillWordTimer=setInterval(pollDrillWordTasks, 800); }
+function stopDrillWordPolling(){ if(drillWordTimer){ clearInterval(drillWordTimer); drillWordTimer=null; } }
+function initDrillWordTasks(){ if(isDrillWordRunning()){ pollDrillWordTasks(); ensureDrillWordPolling(); } }
 
+function showDrillLeaveModal(){ document.getElementById('drillLeaveModal').classList.add('show'); }
+function closeDrillLeaveModal(){ const el=document.getElementById('drillLeaveModal'); if(el)el.classList.remove('show'); }
+function cancelDrillLeave(){ closeDrillLeaveModal(); }
+function confirmDrillLeave(){ closeDrillLeaveModal(); closeDrill(true); }
+
+function openDrill(id){
+  currentDrillId = id || '';
+  document.getElementById('drillForm').reset();
+  document.getElementById('dorgsOther').style.display = 'none';
+  const r = ALL.find(x => x.id === id);
+  document.getElementById('dexpert').value = (r && r.tech && r.tech !== '-') ? r.tech : '';
+  document.getElementById('drillId').textContent = id ? '· ' + id : '';
+  document.getElementById('dmask').classList.add('show');
+  renderDrillWordTask(getDrillWordTask());
+  ensureDrillWordPolling();
+}
+function closeDrill(force){
+  if(!force && isDrillWordRunning() && document.getElementById('dmask').classList.contains('show')){
+    showDrillLeaveModal(); return;
+  }
+  document.getElementById('dmask').classList.remove('show');
+}
+function genWord(){
+  const scope = drillWordScope(), tasks = loadDrillWordTasks();
+  if(tasks[scope] && tasks[scope].status === 'running'){ toast('演练方案 Word 文档正在生成中'); return; }
+  const t = {scope, status:'running', startedAt:Date.now(), progress:0, fileName:drillWordFileName(), html:buildDrillWordHTML(), label:'演练方案 Word 文件'};
+  tasks[scope] = t; saveDrillWordTasks(tasks);
+  renderDrillWordTask(t); ensureDrillWordPolling();
+  toast('演练方案 Word 文档已提交生成');
+}
 function saveDrill(){
   const g = id => (document.getElementById(id).value || '').trim();
   const checks = [
@@ -489,8 +611,17 @@ function saveDrill(){
   for (const [ok, msg] of checks) { if (!ok) { toast(msg); return; } }
   if (!document.getElementById('dfile').files[0]) { toast('请上传演练方案 PDF，或先生成 Word 文档后上传'); return; }
   toast('演练准备已保存（演示）');
-  closeDrill();
+  closeDrill(true);
 }
+document.addEventListener('keydown', function(e){
+  if(e.key !== 'Escape') return;
+  const leave = document.getElementById('drillLeaveModal');
+  if(leave && leave.classList.contains('show')){ e.preventDefault(); e.stopPropagation(); cancelDrillLeave(); return; }
+  if(document.getElementById('dmask').classList.contains('show')){ e.preventDefault(); e.stopPropagation(); closeDrill(); }
+}, true);
+window.addEventListener('beforeunload', function(e){
+  if(isDrillWordRunning()){ e.preventDefault(); e.returnValue = '演练方案正在生成中，是否确认离开'; }
+});
 
 /* ===== 初始化（公共组件入口） ===== */
 initTech({
@@ -500,6 +631,7 @@ initTech({
   tabActive:'事故预防服务管理'
 });
 renderTable();
+initDrillWordTasks();
 </script>
 </body>
 </html>

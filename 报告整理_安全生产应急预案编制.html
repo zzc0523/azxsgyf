@@ -85,6 +85,17 @@
   .aitask-bar i{display:block;height:100%;border-radius:3px;background:var(--blue);transition:width .4s}
   .aitask-tip{margin-top:8px;font-size:11px;color:var(--sub);line-height:1.6}
   .act.gen:disabled{background:#7c3aed;border-color:#7c3aed;color:#fff;opacity:.55}
+  /* 生成任务离开确认弹窗 */
+  .taskleave{position:absolute;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:20px;isolation:isolate}
+  .taskleave.show{display:flex}
+  .taskleave .mask{position:absolute;inset:0;z-index:0;display:block;background:rgba(16,22,38,.55)}
+  .taskleave .dialog{position:relative;z-index:1;width:322px;max-width:100%;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(20,30,60,.28)}
+  .taskleave .dlg-head{padding:14px 16px;background:linear-gradient(180deg,#3f6ef2 0%,#5b86f5 100%);color:#fff;font-size:15px;font-weight:700}
+  .taskleave .dlg-body{padding:18px 16px;font-size:13.5px;color:var(--val);line-height:1.6}
+  .taskleave .dlg-foot{display:flex;gap:10px;padding:0 16px 16px}
+  .taskleave .dlg-btn{flex:1;height:40px;border:1px solid var(--blue);border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+  .taskleave .dlg-btn.ghost{background:#fff;color:var(--blue)}
+  .taskleave .dlg-btn.primary{background:var(--blue);color:#fff}
   /* Word 预览 / 编辑弹层 */
   .wmask{position:absolute;inset:0;background:rgba(16,22,38,.55);z-index:75;display:none;align-items:center;justify-content:center;padding:20px}
   .wmask.show{display:flex}
@@ -265,7 +276,7 @@ function startAiWordTask(scope,meta){
   const tasks=loadAiTasks();
   if(tasks[scope]&&tasks[scope].status==='running'){toast('该文档正在生成中，请稍候');return false;}
   tasks[scope]=Object.assign({scope,startedAt:Date.now(),progress:0,status:'running'},meta);
-  saveAiTasks(tasks); ensureAiTaskPolling(); return true;
+  saveAiTasks(tasks); aiLeaveConfirmed=false; ensureAiTaskPolling(); return true;
 }
 function updateAiTaskPanels(){
   document.querySelectorAll('[data-ai-task]').forEach(el=>{
@@ -306,6 +317,7 @@ function pushAiWordNotice(label){
   }catch(e){}
 }
 function finishAiWordTask(t){
+  closeAiTaskLeaveModal();
   try{
     const payload=t.payload||{};
     if(t.kind==='planDoc'){
@@ -733,6 +745,29 @@ function saveGap(){
 }
 
 render();
+/* ===== 生成任务中离开页面确认 ===== */
+let aiLeaveConfirmed=false, pendingAiLeave=null;
+function getRunningAiTask(){const tasks=loadAiTasks();const scope=Object.keys(tasks).find(k=>k.startsWith(AI_TASK_OWNER)&&tasks[k].status==='running');return scope?tasks[scope]:null;}
+function aiTaskLeaveName(t){let s=String((t&&t.label)||'报告').replace(/\s*Word\s*文件$/i,'').trim();if(!s)s='报告';return /报告/.test(s)?s:(s+'报告');}
+function ensureAiTaskLeaveModal(){
+  let el=document.getElementById('aiTaskLeaveModal'); if(el)return el;
+  el=document.createElement('div'); el.id='aiTaskLeaveModal'; el.className='taskleave';
+  el.innerHTML='<div class="mask" onclick="cancelAiTaskLeave()"></div><div class="dialog"><div class="dlg-head">离开确认</div><div class="dlg-body" id="aiTaskLeaveText"></div><div class="dlg-foot"><button class="dlg-btn ghost" type="button" onclick="cancelAiTaskLeave()">取消</button><button class="dlg-btn primary" type="button" onclick="confirmAiTaskLeave()">确认离开</button></div></div>';
+  (document.querySelector('.phone')||document.body).appendChild(el); return el;
+}
+function showAiTaskLeaveModal(t){const el=ensureAiTaskLeaveModal();el.querySelector('#aiTaskLeaveText').textContent=aiTaskLeaveName(t)+'正在生成中，是否确认离开';el.classList.add('show');}
+function closeAiTaskLeaveModal(){pendingAiLeave=null;const el=document.getElementById('aiTaskLeaveModal');if(el)el.classList.remove('show');}
+function cancelAiTaskLeave(){closeAiTaskLeaveModal();}
+function confirmAiTaskLeave(){const fn=pendingAiLeave;pendingAiLeave=null;const el=document.getElementById('aiTaskLeaveModal');if(el)el.classList.remove('show');aiLeaveConfirmed=true;if(fn)fn();}
+document.addEventListener('click',function(e){
+  if(aiLeaveConfirmed||e.target.closest('.taskleave'))return;
+  const t=getRunningAiTask(); if(!t)return;
+  const nav=e.target.closest('.back, a[href], [onclick*="location.href"], [onclick*="doSubmit"], [onclick*="submitReport"], [onclick*="goPhoto"], [onclick*="goCollect"]'); if(!nav)return;
+  e.preventDefault(); e.stopPropagation();
+  pendingAiLeave=function(){aiLeaveConfirmed=true;nav.click();};
+  showAiTaskLeaveModal(t);
+},true);
+window.addEventListener('beforeunload',function(e){const t=getRunningAiTask();if(t&&!aiLeaveConfirmed){e.preventDefault();e.returnValue=aiTaskLeaveName(t)+'正在生成中，是否确认离开';}});
 pollAiTasks();
 </script>
 </body>

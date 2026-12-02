@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>服务登记·安全生产应急救援演练</title>
 <style>
-  :root{--blue:#2b5ce6;--blue-d:#1f49c4;--text:#1f2329;--sub:#9aa0ad;--val:#3a4050;--bg:#f4f6fb;--line:#eef0f5;}
+  :root{--blue:#2b5ce6;--blue-d:#1f49c4;--text:#1f2329;--sub:#9aa0ad;--val:#3a4050;--bg:#f4f6fb;--line:#eef0f5;--red:#e5484d;--pur:#6b46e0;}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
   body{display:flex;align-items:center;justify-content:center;background:#0e1320}
@@ -78,6 +78,54 @@
 
   .aibtn{margin-top:9px;width:100%;height:36px;border:none;border-radius:8px;background:#7c3aed;color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(124,58,237,.25)}
   .aibtn:active{opacity:.85}
+  .aibtn:disabled{background:#7c3aed;color:#fff;opacity:.55}
+  /* 演练方案文档卡片（对齐报告整理页） */
+  .ftitle{display:flex;align-items:center;gap:7px;font-size:14.5px;font-weight:700;color:var(--text);padding:0 0 4px}
+  .ftitle i{width:3px;height:15px;border-radius:2px;background:var(--blue);display:block}
+  .ftitle .req{color:#e5484d}
+  .badge{margin-left:auto;font-size:11px;font-weight:600;padding:2px 9px;border-radius:10px;background:#f1f3f8;color:#9aa0ad}
+  .badge.done{background:#e9f6ef;color:#2f9e6b}
+  .badge.running{background:#eaf1ff;color:#2b5ce6}
+  .word-note{color:var(--sub);font-size:12px;margin-bottom:8px}
+  .doc-actions{display:flex;gap:10px;margin:4px 0 2px}
+  .act{flex:1;height:38px;border:1px solid var(--blue);color:var(--blue);background:#fff;border-radius:9px;font-size:13.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:inherit}
+  .act:active{background:#eef2fc}
+  .act.gen{border-color:var(--pur);background:var(--pur);color:#fff}
+  .act.gen:active{background:#6d28d9;border-color:#6d28d9}
+  .act.gen:disabled{background:#7c3aed;border-color:#7c3aed;color:#fff;opacity:.55}
+  .wordfile{display:flex;align-items:center;gap:10px;background:#f4f6fb;border-radius:9px;padding:10px 11px;margin-top:8px;cursor:pointer}
+  .wordfile:active{background:#eef2fc}
+  .wordfile .wicon{width:32px;height:32px;border-radius:6px;background:#2b5ce6;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .wordfile .wmeta{flex:1;min-width:0}
+  .wordfile .wname{font-size:13px;color:#2b3242;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wordfile .wtype{font-size:11.5px;color:#9aa3b2;margin-top:3px}
+  .wordfile .wdel{width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font-size:14px;text-align:center;line-height:19px;flex:none}
+  /* 演练方案 Word 异步生成进度 */
+  .aitask{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 11px;background:var(--bg)}
+  .aitask-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text)}
+  .aitask-spin{width:14px;height:14px;border:2px solid #eaf1ff;border-top-color:#7c3aed;border-radius:50%;animation:aitaskSpin .8s linear infinite;flex:none}
+  @keyframes aitaskSpin{to{transform:rotate(360deg)}}
+  .aitask-step{flex:1;color:var(--sub)}
+  .aitask-pct{font-weight:700;color:var(--blue)}
+  .aitask-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}
+  .aitask-bar i{display:block;height:100%;border-radius:3px;background:var(--blue);transition:width .4s}
+  .aitask-tip{margin-top:8px;font-size:11px;color:var(--sub);line-height:1.6}
+  .aitask .wordfile{margin-top:0;background:#e9f6ef;cursor:default}
+  .aitask .wicon{background:#2f9e6b}
+  .aitask .wname{color:#2f9e6b;font-weight:600}
+  .aitask .wtype{color:#2f9e6b}
+  .aitask-row b{font-weight:600}
+  /* 离开确认弹窗 */
+  .modal{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:20px}
+  .modal.show{display:flex}
+  .mask{position:absolute;inset:0;background:rgba(16,22,38,.55)}
+  .dialog{position:relative;width:322px;max-width:100%;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(20,30,60,.28)}
+  .dlg-head{padding:14px 16px;background:linear-gradient(180deg,#3f6ef2 0%,#5b86f5 100%);color:#fff;font-size:15px;font-weight:700}
+  .dlg-body{padding:18px 16px;font-size:13.5px;color:var(--val);line-height:1.6}
+  .dlg-foot{display:flex;gap:10px;padding:0 16px 16px}
+  .dlg-btn{flex:1;height:40px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+  .dlg-btn.ghost{border:1px solid var(--blue);background:#fff;color:var(--blue)}
+  .dlg-btn.primary{border:1px solid var(--blue);background:var(--blue);color:#fff}
 
   .calc{background:#f7f9fd;border:1px solid #eceff6;border-radius:10px;padding:12px}
   .calc .seg{margin-bottom:10px}
@@ -118,13 +166,149 @@
   <div class="footer">
     <button class="btn-main" onclick="submitRegister()">提交服务登记</button>
   </div>
+  <div class="modal" id="leaveModal">
+    <div class="mask" onclick="cancelLeave()"></div>
+    <div class="dialog">
+      <div class="dlg-head">离开确认</div>
+      <div class="dlg-body">演练方案正在生成中，是否确认离开</div>
+      <div class="dlg-foot">
+        <button class="dlg-btn ghost" type="button" onclick="cancelLeave()">取消</button>
+        <button class="dlg-btn primary" type="button" onclick="confirmLeave()">确认离开</button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
 </div>
 
 <script src="service-form.js"></script>
 <script>
   /* 安全生产应急救援演练 专用服务登记页：基本信息 + 现场照片 + 演练准备模块 */
+  const baseAiGen = aiGen;
   init('安全生产应急救援演练', false);
+
+  /* ===== 演练方案 Word 异步生成 + 离开确认 ===== */
+  const SVC_PLAN_TASK_KEY = 'svc_drill_plan_task_' + orderNo;
+  const PLAN_TASK_DURATION = 12000;
+  const PLAN_GEN_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M8 0.6l1.75 4.65L14.4 7l-4.65 1.75L8 13.4l-1.75-4.65L1.6 7l4.65-1.75z"/></svg>';
+  let planTimer = null, pendingLeave = null, leaveConfirmed = false;
+  function loadPlanTask(){ try{ const t = JSON.parse(localStorage.getItem(SVC_PLAN_TASK_KEY) || 'null'); return (t && typeof t === 'object') ? t : null; }catch(e){ return null; } }
+  function savePlanTask(t){ try{ localStorage.setItem(SVC_PLAN_TASK_KEY, JSON.stringify(t || {})); }catch(e){} }
+  function isPlanRunning(){ const t = loadPlanTask(); return !!(t && t.status === 'running'); }
+  function planProgress(t){ return Math.min(100, Math.max(0, Math.floor((Date.now() - (t.startedAt || Date.now())) / PLAN_TASK_DURATION * 100))); }
+  function planStep(p){ if(p < 25) return '任务已提交，正在进入队列…'; if(p < 60) return '正在提取演练信息…'; if(p < 90) return '正在生成 Word 文件…'; return '正在校验文档格式…'; }
+  function planBox(){ const row = document.querySelector('#body [data-key="演练方案"]'); return row ? row.closest('.frow') : null; }
+  function planFileMeta(){
+    const row = document.querySelector('#body [data-key="演练方案"]'), file = row && row.querySelector('.file');
+    if(!file || !file.classList.contains('ok')) return null;
+    return {name:file.textContent.trim() || '演练方案_报告.docx', from:file.dataset.from || 'upload'};
+  }
+  function setPlanFileMeta(meta){
+    const row = document.querySelector('#body [data-key="演练方案"]'), file = row && row.querySelector('.file'); if(!file) return;
+    if(!meta){ file.textContent = '未上传'; file.className = 'file'; delete file.dataset.from; return; }
+    file.textContent = meta.name; file.className = 'file ok'; file.dataset.from = meta.from || 'upload';
+  }
+  function renderPlanCard(){
+    const box = planBox(); if(!box) return;
+    const meta = planFileMeta(), t = loadPlanTask(), running = !!(t && t.status === 'running');
+    const badge = running ? '<span class="badge running">生成中</span>'
+      : (meta ? '<span class="badge done">' + (meta.from === 'ai' ? '已生成' : '已上传') + '</span>' : '<span class="badge">未上传</span>');
+    const fileCard = meta ? '<div class="wordfile" onclick="previewPlanFile()"><div class="wicon">W</div><div class="wmeta"><div class="wname">' + esc(meta.name) + '</div><div class="wtype">' + (meta.from === 'ai' ? '大模型生成 Word 文件' : '已上传 Word 文件') + '</div></div><span class="wdel" title="删除" onclick="event.stopPropagation();delPlanFile()">×</span></div>' : '';
+    box.innerHTML = '<div data-key="演练方案" style="display:none"><span class="file">未上传</span>'
+      + '<input id="planWordInput" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onchange="onPlanFile(this)"></div>'
+      + '<div class="ftitle"><i></i>演练方案<span class="req">*</span>' + badge + '</div>'
+      + '<div class="word-note">Word 上传 或 大模型生成 Word 文件</div>'
+      + '<div class="doc-actions">'
+      + '<button class="act" type="button" onclick="pickPlanWord()">' + (meta ? '替换' : '') + 'Word 上传</button>'
+      + '<button class="act gen aibtn" type="button" ' + (running ? 'disabled' : '') + ' onclick="aiGen(\'文档生成\')">' + PLAN_GEN_ICON + (running ? '生成中…' : '大模型生成') + '</button>'
+      + '</div>' + fileCard;
+    setPlanFileMeta(meta);
+  }
+  function syncPlanCard(){
+    renderPlanCard();
+    const t = loadPlanTask();
+    if(t && t.status === 'running'){ setPlanButtonDisabled(true); renderPlanTask(t); }
+  }
+  function setPlanButtonDisabled(on){
+    const box = planBox(), btn = box && box.querySelector('.aibtn'); if(!btn) return;
+    btn.disabled = on; btn.innerHTML = PLAN_GEN_ICON + (on ? '生成中…' : '大模型生成');
+  }
+  function setPlanFileDone(t){ setPlanFileMeta({name:t.fileName || '演练方案_报告.docx', from:'ai'}); syncPlanCard(); }
+  function renderPlanTask(t){
+    const box = planBox(); if(!box) return;
+    let panel = box.querySelector('.aitask');
+    if(!panel){ panel = document.createElement('div'); panel.className = 'aitask'; box.appendChild(panel); }
+    const p = t.progress == null ? planProgress(t) : t.progress;
+    const meta = planFileMeta();
+    panel.innerHTML = '<div class="wordfile"><div class="wicon">W</div><div class="wmeta"><div class="wname">' + esc(t.fileName || (meta && meta.name) || '演练方案_报告.docx') + '</div><div class="wtype">大模型生成中 · 后台任务</div></div></div>'
+      + '<div class="aitask-row"><span class="aitask-spin"></span><b>正在处理</b><span class="aitask-step">' + planStep(p) + '</span><span class="aitask-pct">' + p + '%</span></div>'
+      + '<div class="aitask-bar"><i style="width:' + p + '%"></i></div>'
+      + '<div class="aitask-tip">任务已转到后台运行，您可以离开此页面，完成后将在通知中心提醒您。</div>';
+  }
+  function startPlanTask(){
+    if(isPlanRunning()){ toast('演练方案 Word 文件正在生成中'); return; }
+    const t = {status:'running', startedAt:Date.now(), progress:0, fileName:'演练方案_报告.docx'};
+    savePlanTask(t); leaveConfirmed = false;
+    setPlanFileMeta(null); syncPlanCard(); ensurePlanPolling();
+    toast('演练方案 Word 文档已提交生成');
+  }
+  function finishPlanTask(t){
+    t.status = 'done'; t.progress = 100; t.completedAt = Date.now(); t.notified = true; savePlanTask(t);
+    stopPlanPolling(); setPlanFileDone(t);
+    if(document.getElementById('leaveModal').classList.contains('show')) closeLeaveModal();
+    toast('演练方案 Word 文件已生成');
+  }
+  function pollPlanTask(){
+    const t = loadPlanTask(); if(!t || t.status !== 'running'){ stopPlanPolling(); return; }
+    const p = planProgress(t);
+    if(p >= 100){ finishPlanTask(t); return; }
+    t.progress = p; savePlanTask(t); renderPlanTask(t);
+  }
+  function ensurePlanPolling(){ if(!planTimer) planTimer = setInterval(pollPlanTask, 800); }
+  function stopPlanPolling(){ if(planTimer){ clearInterval(planTimer); planTimer = null; } }
+  function pickPlanWord(){ const input = document.getElementById('planWordInput'); if(input) input.click(); }
+  function onPlanFile(inp){
+    const f = inp.files && inp.files[0];
+    setPlanFileMeta(f ? {name:f.name, from:'upload'} : null); syncPlanCard();
+    if(f) toast('已上传 Word 文件：' + f.name);
+    inp.value = '';
+  }
+  function delPlanFile(){ setPlanFileMeta(null); syncPlanCard(); toast('已删除 Word 文件'); }
+  function previewPlanFile(){ const meta = planFileMeta(); if(meta) toast('原型预览：' + meta.name); else toast('请先上传或生成 Word 文件'); }
+  function showLeaveModal(){ document.getElementById('leaveModal').classList.add('show'); }
+  function closeLeaveModal(){ document.getElementById('leaveModal').classList.remove('show'); }
+  function cancelLeave(){ pendingLeave = null; closeLeaveModal(); }
+  function confirmLeave(){
+    const fn = pendingLeave; pendingLeave = null; closeLeaveModal(); leaveConfirmed = true;
+    if(fn) fn();
+  }
+  function initPlanTask(){
+    const t = loadPlanTask(); if(!t) return;
+    if(t.status === 'running'){ setPlanButtonDisabled(true); renderPlanTask(t); ensurePlanPolling(); }
+    else if(t.status === 'done'){
+      setPlanFileDone(t);
+      if(!t.notified){ t.notified = true; savePlanTask(t); toast('演练方案 Word 文件已生成'); }
+    }
+  }
+
+  window.aiGen = function(type){ if(type === '文档生成'){ startPlanTask(); return; } return baseAiGen ? baseAiGen(type) : null; };
+
+  document.addEventListener('click', function(e){
+    if(!isPlanRunning() || leaveConfirmed) return;
+    if(e.target.closest('#leaveModal')) return;
+    const nav = e.target.closest('.back, .btn-main, a[href], [onclick*="location.href"]');
+    if(!nav) return;
+    e.preventDefault(); e.stopPropagation();
+    pendingLeave = function(){ leaveConfirmed = true; nav.click(); };
+    showLeaveModal();
+  }, true);
+
+  window.addEventListener('beforeunload', function(e){
+    if(isPlanRunning() && !leaveConfirmed){ e.preventDefault(); e.returnValue = '演练方案正在生成中，是否确认离开'; }
+  });
+  window.addEventListener('pageshow', function(e){ if(e.persisted){ renderPlanCard(); initPlanTask(); } });
+
+  renderPlanCard();
+  initPlanTask();
   function submitRegister(){ toast('服务登记已提交'); setTimeout(()=>{ location.href = '签退.html?project=' + encodeURIComponent(project); }, 1200); }
 </script>
 </body>

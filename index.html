@@ -168,9 +168,11 @@ const VER_KEY='index_ver_notes';
 const VER_TODAY=`【2026-12-02 原型优化】
 报告整理（PC端 技术人员端 / 服务机构端；小程序端 安全生产应急预案编制 / 应急救援演练 / 标准化管理体系建设）：
 1、大模型生成 Word 文件改为异步任务：点击后提交后台任务，按钮进入「生成中」禁用态，卡片展示文件名、处理步骤、进度百分比与进度条
-2、任务状态写入本地存储并每 800ms 轮询进度；可离开当前页面，返回后按实际经过时间继续展示，完成后自动写入 Word 文件卡片
-3、任务完成后在通知中心记录提醒；生成期间状态显示「正在处理（后台任务）」，完成前不可重复提交
-4、补充修复：PC 两端「安全生产标准化管理体系建设 - 自评报告及改进建议」同步纳入异步任务，生成中展示进度卡片
+2、报告整理所有异步 Word 生成页：生成中点击返回、菜单跳转、提交或跳转采集页，弹窗提示「{具体报告名}正在生成中，是否确认离开」；
+3、服务登记 - 安全生产应急救援演练：演练方案大模型生成 Word 文档时展示百分比进度；生成未完成时离开页面，弹窗提示「演练方案正在生成中，是否确认离开」
+4、报告整理（PC端 技术人员端 / 服务机构端）：Word 文件生成完成前关闭详情弹窗（✕ / 遮罩 / ESC），提示「{具体报告名}正在生成中，是否确认离开」；取消保留弹窗，确认关闭弹窗/离开页面，结束任务。
+5、事故预防服务管理 - 演练准备：演练方案「大模型生成 Word 文档」改为异步任务，展示文件名、处理步骤、百分比进度与进度条，完成后保留 Word 下载并显示文件卡片
+6、事故预防服务管理 - 演练准备：Word 文件生成完成前关闭演练准备弹窗（✕ / 遮罩 / 底部取消 / ESC），提示「演练方案正在生成中，是否确认离开」；取消保留弹窗，确认关闭弹窗，结束任务
 
 【2026-11-24 原型优化】
 报告整理 - 安全生产应急预案编制（小程序端 / PC端 技术人员端、服务机构端）：
@@ -187,6 +189,7 @@ const VER_TODAY=`【2026-12-02 原型优化】
 2、小程序端演练方案：参照生产安全事故风险评估报告调整为文档卡片样式（标题 + 状态徽标 + 并排按钮 + Word 文件卡片）
 
 `;
+const VER_TODAY_MARK = '7、服务登记 - 安全生产应急救援演练：演练方案样式对齐报告整理页';
 const VER_DEFAULT = VER_TODAY + `
 
 【2026-11-19 原型优化】
@@ -292,8 +295,16 @@ const VER_DEFAULT = VER_TODAY + `
 function verStored(){ try{ return localStorage.getItem(VER_KEY); }catch(e){ return null; } }
 function verWithToday(raw){
   const s = raw || VER_DEFAULT;
-  if(s.indexOf('【2026-12-02 原型优化】')>=0) return s;
-  return VER_TODAY + '\n\n' + s;
+  if(s.indexOf(VER_TODAY_MARK)>=0) return s;
+  const head = '【2026-12-02 原型优化】';
+  const start = s.indexOf(head);
+  if(start<0) return VER_TODAY + '\n\n' + s;
+  const headEnd = VER_TODAY.indexOf('\n\n【2026-11-24 原型优化】');
+  const todayHead = (headEnd>=0 ? VER_TODAY.slice(0, headEnd) : VER_TODAY).trim();
+  const rest = s.slice(start);
+  const next = rest.indexOf('\n\n【');
+  const end = start + (next>=0 ? next : rest.length);
+  return s.slice(0, start) + todayHead + s.slice(end);
 }
 function renderVer(){ const el=document.getElementById('verBody'); if(el) el.textContent = verWithToday(verStored()); }
 function verEdit(){

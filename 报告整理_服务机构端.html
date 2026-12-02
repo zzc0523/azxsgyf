@@ -122,6 +122,16 @@
   .btn.sm.ai{background:#7c3aed;border-color:#7c3aed;color:#fff}
   .btn:disabled{cursor:not-allowed;opacity:.6;background:#eef1f6;color:#9aa2b1;border-color:#e6eaef;box-shadow:none}
   .btn.primary:disabled{background:#cdd5e2;color:#fff;border-color:#cdd5e2}
+  /* 生成任务离开确认弹窗 */
+  .taskleave{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:20px;isolation:isolate}
+  .taskleave.show{display:flex}
+  .taskleave .mask{display:block;position:absolute;inset:0;z-index:0;background:rgba(15,22,36,.45)}
+  .taskleave .dialog{position:relative;z-index:1;width:min(420px,92vw);background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
+  .taskleave .dlg-head{padding:14px 18px;border-bottom:1px solid var(--line);font-size:15px;font-weight:700;color:#1f2329}
+  .taskleave .dlg-body{padding:20px 18px;font-size:13.5px;color:#3a4354;line-height:1.7}
+  .taskleave .dlg-foot{display:flex;gap:10px;justify-content:flex-end;padding:0 18px 18px}
+  .taskleave .dlg-btn{height:34px;padding:0 16px;border:1px solid #dfe4ed;border-radius:5px;background:#fff;color:#5d6879;font-size:13px;cursor:pointer}
+  .taskleave .dlg-btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
   .rev-hint{margin-top:10px;font-size:12px;color:#8b91a0;display:flex;align-items:center;gap:6px}
   .rev-hint::before{content:"!";display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:#f0a23a;color:#fff;font-size:11px;font-weight:700}
   .fitem .airow{flex:0 0 100%;width:100%;display:flex;padding-left:150px;margin-top:8px}
@@ -610,7 +620,7 @@ function startAiWordTask(scope,meta){
   const tasks=loadAiTasks();
   if(tasks[scope]&&tasks[scope].status==='running'){toast('该文档正在生成中，请稍候');return false;}
   tasks[scope]=Object.assign({scope,startedAt:Date.now(),progress:0,status:'running'},meta);
-  saveAiTasks(tasks); ensureAiTaskPolling(); return true;
+  saveAiTasks(tasks); aiLeaveConfirmed=false; ensureAiTaskPolling(); return true;
 }
 function updateAiTaskPanels(){
   document.querySelectorAll('[data-ai-task]').forEach(el=>{
@@ -651,6 +661,7 @@ function pushAiWordNotice(label){
   }catch(e){}
 }
 function finishAiWordTask(t){
+  closeAiTaskLeaveModal();
   try{
     if(t.kind==='field')applyWordFieldResult(t);
     else if(t.kind==='block')applyWordBlockResult(t);
@@ -2008,6 +2019,61 @@ REPORTS=loadReports();
   if(!a||!a.length){ setPhotoImgs('现场检查照片', genInspectionPhotos(20)); }
 })();
 renderTable();
+/* ===== 生成任务中离开页面 / 关闭详情弹窗确认 ===== */
+let aiLeaveConfirmed=false, pendingAiLeave=null, pendingAiLeaveModalClose=false;
+function getRunningAiTask(){const tasks=loadAiTasks();const scope=Object.keys(tasks).find(k=>k.startsWith(AI_TASK_OWNER)&&tasks[k].status==='running');return scope?tasks[scope]:null;}
+function getRunningAiTaskInDetail(){
+  const mask=document.getElementById('mask'); if(!mask||!mask.classList.contains('show'))return null;
+  const panel=mask.querySelector('.aitask[data-ai-task]'); if(!panel)return null;
+  const t=loadAiTasks()[panel.dataset.aiTask];
+  return (t&&t.status==='running')?t:null;
+}
+function aiTaskLeaveName(t){let s=String((t&&t.label)||'报告').replace(/\s*Word\s*文件$/i,'').trim();if(!s)s='报告';return /报告/.test(s)?s:(s+'报告');}
+function ensureAiTaskLeaveModal(){
+  let el=document.getElementById('aiTaskLeaveModal'); if(el)return el;
+  el=document.createElement('div'); el.id='aiTaskLeaveModal'; el.className='taskleave';
+  el.innerHTML='<div class="mask" onclick="cancelAiTaskLeave()"></div><div class="dialog"><div class="dlg-head">离开确认</div><div class="dlg-body" id="aiTaskLeaveText"></div><div class="dlg-foot"><button class="dlg-btn ghost" type="button" onclick="cancelAiTaskLeave()">取消</button><button class="dlg-btn primary" type="button" onclick="confirmAiTaskLeave()">确认离开</button></div></div>';
+  (document.querySelector('.phone')||document.body).appendChild(el); return el;
+}
+function showAiTaskLeaveModal(t, fn, modalClose){
+  const el=ensureAiTaskLeaveModal();
+  el.querySelector('#aiTaskLeaveText').textContent=aiTaskLeaveName(t)+'正在生成中，是否确认离开';
+  pendingAiLeave=fn||null; pendingAiLeaveModalClose=!!modalClose; el.classList.add('show');
+}
+function showAiTaskModalCloseConfirm(t){ showAiTaskLeaveModal(t, function(){closeModal();}, true); }
+function closeAiTaskLeaveModal(){pendingAiLeave=null;pendingAiLeaveModalClose=false;const el=document.getElementById('aiTaskLeaveModal');if(el)el.classList.remove('show');}
+function cancelAiTaskLeave(){closeAiTaskLeaveModal();}
+function confirmAiTaskLeave(){
+  const fn=pendingAiLeave, modalClose=pendingAiLeaveModalClose;
+  pendingAiLeave=null; pendingAiLeaveModalClose=false;
+  const el=document.getElementById('aiTaskLeaveModal');if(el)el.classList.remove('show');
+  if(!modalClose) aiLeaveConfirmed=true;
+  if(fn) fn();
+}
+document.addEventListener('click',function(e){
+  if(aiLeaveConfirmed||e.target.closest('.taskleave'))return;
+  const closeBtn=e.target.closest('#mask .mclose, #mask [onclick*="closeModal"]');
+  const maskClick=e.target===document.getElementById('mask');
+  if(closeBtn||maskClick){
+    const dt=getRunningAiTaskInDetail(); if(!dt)return;
+    e.preventDefault(); e.stopPropagation(); showAiTaskModalCloseConfirm(dt); return;
+  }
+  const t=getRunningAiTask(); if(!t)return;
+  const nav=e.target.closest('.mi.sub, .mi:not(.group), .tab, a[href], [onclick*="location.href"]'); if(!nav)return;
+  e.preventDefault(); e.stopPropagation();
+  showAiTaskLeaveModal(t, function(){aiLeaveConfirmed=true;nav.click();}, false);
+},true);
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  const leaveModal=document.getElementById('aiTaskLeaveModal');
+  if(leaveModal&&leaveModal.classList.contains('show')){
+    e.preventDefault(); e.stopImmediatePropagation(); cancelAiTaskLeave(); return;
+  }
+  if(aiLeaveConfirmed)return;
+  const t=getRunningAiTaskInDetail(); if(!t)return;
+  e.preventDefault(); e.stopImmediatePropagation(); showAiTaskModalCloseConfirm(t);
+},true);
+window.addEventListener('beforeunload',function(e){const t=getRunningAiTask();if(t&&!aiLeaveConfirmed){e.preventDefault();e.returnValue=aiTaskLeaveName(t)+'正在生成中，是否确认离开';}});
 pollAiTasks();
 </script>
 <!-- 照片预览灯箱 -->
